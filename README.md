@@ -3,7 +3,7 @@
 An interactive map of all 960 Chess960 starting positions, colored by Stockfish's evaluation.
 Click a square to see the position, its evaluation, and the engine's best opening move.
 
-**Live demo:** <YOUR GITHUB PAGES LINK>
+**Live demo:** <https://imansabeq.github.io/chess960-map/>
 
 ## What it does
 
@@ -58,6 +58,13 @@ python generate_readme.py
 python3 -m http.server 8000
 # open http://localhost:8000
 ```
+## Related work
+
+All 960 starting positions have been evaluated before, including by Sesse (Stockfish 9, depth ~40) and in
+Marc Barthelemy's "Not all Chess960 positions are equally complex" (arXiv:2512.14319, Stockfish 17.1, depth 30).
+This project reproduces that kind of analysis at a lower depth and focuses on an interactive visualization
+and on quantifying how much the results move with search depth.
+
 
 ## Tech
 
