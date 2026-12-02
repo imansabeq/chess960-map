@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess960 Map</title>
+<style>
+  :root { --bg:#14161a; --card:#1e2127; --text:#e8e8e8; --muted:#9aa0a6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background:var(--bg); color:var(--text); padding:16px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; }
+  h1 { margin:0 0 4px; font-size:1.5rem; }
+  p.sub { margin:0; color:var(--muted); }
+  .layout { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start; }
+  .panel { background:var(--card); border-radius:12px; padding:14px; }
+  #grid { display:grid; grid-template-columns:repeat(40, 1fr); gap:2px; direction:ltr; width:min(100%, 720px); }
+  .cell { aspect-ratio:1; border-radius:2px; cursor:pointer; transition:opacity .15s; }
+  .cell.dim { opacity:.12; }
+  .cell.sel { outline:2px solid #fff; z-index:2; }
+  .side { flex:1; min-width:290px; max-width:380px; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  button, a.btn { background:#2d323a; color:var(--text); border:0; border-radius:8px; padding:8px 12px; cursor:pointer; font:inherit; text-decoration:none; display:inline-block; }
+  button:hover, a.btn:hover { background:#3a404a; }
+  button.active { background:#3d7eff; }
+  #board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; max-width:320px; aspect-ratio:1; margin:10px auto; direction:ltr; border-radius:6px; overflow:hidden; }
+  #board div { display:flex; align-items:center; justify-content:center; font-size:clamp(20px, 6vw, 32px); }
+  .light { background:#eeeed2; color:#222; } .dark { background:#769656; color:#222; }
+  .w { color:#fff; text-shadow:0 0 2px #000, 0 0 2px #000, 0 0 2px #000; }
+  .b { color:#000; }
+  .info { line-height:1.9; }
+  .legend { display:flex; align-items:center; gap:8px; margin-top:12px; color:var(--muted); font-size:.85rem; direction:ltr; }
+  .note { margin:10px 0 0; color:var(--muted); font-size:.8rem; }
+  .bar { flex:1; height:10px; border-radius:5px; background:linear-gradient(90deg,#3fb950,#f2cc3d,#e5484d); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 data-i18n="title"></h1>
+    <p class="sub" data-i18n="subtitle"></p>
+  </div>
+  <button id="langBtn"></button>
+</header>
+
+<div class="layout">
+  <div class="panel" style="flex:2; min-width:300px">
+    <div class="filters">
+      <button data-f="all" class="active" data-i18n="fAll"></button>
+      <button data-f="balanced" data-i18n="fBalanced"></button>
+      <button data-f="imbalanced" data-i18n="fImbalanced"></button>
+      <button data-f="random" data-i18n="fRandom"></button>
+    </div>
+    <div id="grid"></div>
+    <div class="legend"><span><span data-i18n="legendBalanced"></span> (0)</span><div class="bar"></div><span><span data-i18n="legendWhite"></span> (<span id="maxEval"></span>)</span></div>
+    <p class="note" data-i18n="note"></p>
+  </div>
+
+  <div class="panel side">
+    <div id="empty" data-i18n="empty"></div>
+    <div id="details" hidden>
+      <h2 id="title" style="margin:0 0 4px"></h2>
+      <div id="board"></div>
+      <div class="info">
+        <div><span data-i18n="evalLabel"></span>: <b id="ev"></b></div>
+        <div><span data-i18n="bestLabel"></span>: <b id="best"></b></div>
+      </div>
+      <p style="margin:10px 0 0"><a id="lichess" class="btn" target="_blank" rel="noopener" data-i18n="lichess"></a></p>
+    </div>
+  </div>
+</div>
+
+<script>
+const I18N = {
+  en: {
+    title: 'Chess960 Map',
+    subtitle: 'Each square is a different starting position, colored by Stockfish\'s evaluation. Click any square.',
+    fAll: 'All', fBalanced: 'Near equal', fImbalanced: 'Highest White edge', fRandom: 'Random balanced 🎲',
+    legendBalanced: 'Balanced', legendWhite: 'White better',
+    empty: 'Click a square on the grid to see the position.',
+    evalLabel: 'Evaluation', bestLabel: 'Best opening move',
+    lichess: 'Open in Lichess ↗',
+    posTitle: id => `Position #${id}`,
+    note: 'Evaluations are approximate (Stockfish at a fixed depth). Small differences between squares are within the noise.',
+    error: 'Could not load results.json. Open the page through a local server (python3 -m http.server).',
+    langBtn: 'العربية'
+  },
+  ar: {
+    title: 'خريطة Chess960',
+    subtitle: 'كل مربع هو ترتيب ابتدائي مختلف، ولونه حسب تقييم Stockfish. اضغطي على أي مربع.',
+    fAll: 'الكل', fBalanced: 'قريب من التعادل', fImbalanced: 'أعلى أفضلية للأبيض', fRandom: 'ترتيب عشوائي متوازن 🎲',
+    legendBalanced: 'متوازن', legendWhite: 'أفضلية للأبيض',
+    empty: 'اضغطي على مربع من الشبكة لعرض الترتيب.',
+    evalLabel: 'التقييم', bestLabel: 'أفضل نقلة افتتاحية',
+    lichess: 'افتحي الترتيب في Lichess ↗',
+    posTitle: id => `ترتيب رقم ${id}`,
+    note: 'التقييمات تقريبية (Stockfish بعمق ثابت). الفروق الصغيرة بين المربعات داخل هامش الخطأ.',
+    error: 'مش قادر أقرأ results.json. افتحي الصفحة من سيرفر محلي (python3 -m http.server).',
+    langBtn: 'English'
+  }
+};
+
+const GLYPH = { K:'♚', Q:'♛', R:'♜', B:'♝', N:'♞', P:'♟' };
+let DATA = [], cells = [], selected = null, current = null, failed = false;
+let lang = 'en';
+try { lang = localStorage.getItem('lang') || 'en'; } catch (e) {}
+
+function setLang(l) {
+  lang = l;
+  try { localStorage.setItem('lang', l); } catch (e) {}
+  const t = I18N[l];
+  document.documentElement.lang = l;
+  document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+  document.title = t.title;
+  document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t[el.dataset.i18n]);
+  document.getElementById('langBtn').textContent = t.langBtn;
+  if (current) document.getElementById('title').textContent = `${t.posTitle(current.id)}  (${current.back_rank})`;
+  if (failed) document.getElementById('grid').textContent = t.error;
+}
+
+let MAX = 1;
+function colorFor(e) {
+  const t = Math.max(0, Math.min(1, e / MAX));
+  const stops = [[63,185,80],[242,204,61],[229,72,77]];   // green -> yellow -> red
+  const x = t * 2, i = Math.min(1, Math.floor(x)), f = x - i;
+  const c = stops[i].map((v,k) => Math.round(v + (stops[i+1][k]-v)*f));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+const fmt = e => (e > 0 ? '+' : '') + e.toFixed(2);
+
+function fenToSquares(fen) {
+  const out = [];
+  for (const r of fen.split(' ')[0].split('/')) for (const ch of r) {
+    if (/\d/.test(ch)) for (let i=0;i<+ch;i++) out.push(null);
+    else out.push(ch);
+  }
+  return out;
+}
+
+function drawBoard(fen) {
+  const b = document.getElementById('board');
+  b.innerHTML = '';
+  fenToSquares(fen).forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = ((i + Math.floor(i/8)) % 2 === 0) ? 'light' : 'dark';
+    if (p) {
+      const s = document.createElement('span');
+      s.className = p === p.toUpperCase() ? 'w' : 'b';
+      s.textContent = GLYPH[p.toUpperCase()];
+      d.appendChild(s);
+    }
+    b.appendChild(d);
+  });
+}
+
+function show(item) {
+  if (selected !== null) cells[selected].classList.remove('sel');
+  selected = item.id; current = item;
+  cells[item.id].classList.add('sel');
+  document.getElementById('empty').hidden = true;
+  document.getElementById('details').hidden = false;
+  document.getElementById('title').textContent = `${I18N[lang].posTitle(item.id)}  (${item.back_rank})`;
+  document.getElementById('ev').textContent = fmt(item.eval);
+  document.getElementById('best').textContent = item.best_move;
+  document.getElementById('lichess').href = `https://lichess.org/analysis/chess960/${item.fen.replace(/ /g, '_')}`;
+  drawBoard(item.fen);
+}
+
+function applyFilter(name) {
+  document.querySelectorAll('.filters button').forEach(b => b.classList.toggle('active', b.dataset.f === name));
+  let keep = new Set(DATA.map(d => d.id));
+  const byBalance = [...DATA].sort((a,b) => Math.abs(a.eval) - Math.abs(b.eval));
+  if (name === 'balanced')   keep = new Set(byBalance.slice(0,60).map(d => d.id));
+  if (name === 'imbalanced') keep = new Set(byBalance.slice(-60).map(d => d.id));
+  if (name === 'random') {
+    const pool = byBalance.slice(0,120);
+    const pick = pool[Math.floor(Math.random()*pool.length)];
+    keep = new Set([pick.id]);
+    show(pick);
+  }
+  cells.forEach((c,i) => c.classList.toggle('dim', !keep.has(i)));
+}
+
+document.getElementById('langBtn').onclick = () => setLang(lang === 'en' ? 'ar' : 'en');
+setLang(lang);
+
+fetch('results.json')
+  .then(r => r.json())
+  .then(data => {
+    DATA = data.sort((a,b) => a.id - b.id);
+    MAX = Math.max(...DATA.map(d => d.eval)) || 1;
+    document.getElementById('maxEval').textContent = fmt(MAX);
+    const grid = document.getElementById('grid');
+    DATA.forEach(item => {
+      const c = document.createElement('div');
+      c.className = 'cell';
+      c.style.background = colorFor(item.eval);
+      c.title = `#${item.id}  ${fmt(item.eval)}`;
+      c.onclick = () => show(item);
+      grid.appendChild(c);
+      cells.push(c);
+    });
+    document.querySelectorAll('.filters button').forEach(b => b.onclick = () => applyFilter(b.dataset.f));
+  })
+  .catch(() => { failed = true; setLang(lang); });
+</script>
+</body>
+</html>
